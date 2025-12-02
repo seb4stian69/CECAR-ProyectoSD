@@ -1,0 +1,54 @@
+version: "3.9"
+
+services:
+  web:
+    build: .
+    container_name: spree_web
+    command: >
+      bash -c "
+      bundle install &&
+      bundle exec rails db:prepare &&
+      bundle exec rails runner '
+        user = Spree::User.find_or_initialize_by(email: \"spree@example.com\");
+        user.password = \"spree123\";
+        user.password_confirmation = \"spree123\";
+        user.save!;
+        admin_role = Spree::Role.find_or_create_by!(name: \"admin\");
+        user.spree_roles << admin_role unless user.spree_roles.include?(admin_role);
+        app = Spree::OauthApplication.find_or_initialize_by(uid: \"I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU\");
+        app.name = \"Frontend App\";
+        app.redirect_uri = \"urn:ietf:wg:oauth:2.0:oob\";
+        app.scopes = \"admin\";
+        app.confidential = false;
+        app.secret = \"I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU\";
+        app.save!;
+        Spree::ShippingCategory.find_or_create_by!(name: \"Default\");
+        puts \"✅ Setup completo - Usuario: spree@example.com | Password: spree123\";
+        puts \"📋 Client ID: \" + app.uid
+      ' &&
+      bundle exec rails server -b 0.0.0.0
+      "
+    volumes:
+      - .:/rails
+      - bundle-cache:/usr/local/bundle
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: spree_postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: spree_starter_development
+      REDIS_URL: redis://spree_redis:6379/0
+      RAILS_ENV: development
+      OAUTH_CLIENT_ID: I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU
+    networks:
+      - spree-network
+
+volumes:
+  bundle-cache:
+
+networks:
+  spree-network:
+    name: spree_db_spree-network
+    external: true

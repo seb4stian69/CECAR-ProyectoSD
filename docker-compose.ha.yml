@@ -1,0 +1,432 @@
+version: '3.9'
+
+# ============================================
+# REDES SEGMENTADAS - Arquitectura de Seguridad
+# ============================================
+networks:
+  # Red DMZ - Frontend + Backend + Load Balancers
+  dmz_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+    driver_opts:
+      com.docker.network.bridge.name: br-dmz
+
+  # Red Interna - Solo Base de Datos (aislada)
+  internal_net:
+    driver: bridge
+    internal: true  # No puede acceder a internet
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+    driver_opts:
+      com.docker.network.bridge.name: br-internal
+
+# Volúmenes para persistencia de datos
+volumes:
+  postgres-data-1:
+  postgres-data-2:
+  postgres-data-3:
+  postgres-data-4:
+
+services:
+  # ========================================
+  # DATABASE LAYER - PostgreSQL (3 nodos)
+  # ========================================
+
+  # ========================================
+  # DATABASE MASTER - PostgreSQL
+  # ========================================
+  db-1:
+    image: postgres:15
+    container_name: db-1
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: spree_starter_development
+    volumes:
+      - postgres-data-1:/var/lib/postgresql/data
+      - ./db-config/master/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./db-config/master/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./db-config/master/init-master.sh:/docker-entrypoint-initdb.d/init-master.sh:ro
+    networks:
+      internal_net:
+        ipv4_address: 172.30.0.11
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+
+  # ========================================
+  # DATABASE REPLICA 1 - PostgreSQL Standby
+  # ========================================
+  db-2:
+    image: postgres:15
+    container_name: db-2
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      MASTER_HOST: db-1
+      MASTER_PORT: 5432
+      REPLICATION_USER: replicator
+      REPLICATION_PASSWORD: replicator_password
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - postgres-data-2:/var/lib/postgresql/data
+      - ./db-config/replica/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./db-config/replica/entrypoint-replica.sh:/usr/local/bin/entrypoint-replica.sh:ro
+    networks:
+      internal_net:
+        ipv4_address: 172.30.0.12
+    depends_on:
+      db-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/entrypoint-replica.sh"]
+
+  # ========================================
+  # DATABASE REPLICA 2 - PostgreSQL Standby
+  # ========================================
+  db-3:
+    image: postgres:15
+    container_name: db-3
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      MASTER_HOST: db-1
+      MASTER_PORT: 5432
+      REPLICATION_USER: replicator
+      REPLICATION_PASSWORD: replicator_password
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - postgres-data-3:/var/lib/postgresql/data
+      - ./db-config/replica/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./db-config/replica/entrypoint-replica.sh:/usr/local/bin/entrypoint-replica.sh:ro
+    networks:
+      internal_net:
+        ipv4_address: 172.30.0.13
+    depends_on:
+      db-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/entrypoint-replica.sh"]
+
+  # ========================================
+  # DATABASE REPLICA 3 - PostgreSQL Standby
+  # ========================================
+  db-4:
+    image: postgres:15
+    container_name: db-4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      MASTER_HOST: db-1
+      MASTER_PORT: 5432
+      REPLICATION_USER: replicator
+      REPLICATION_PASSWORD: replicator_password
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - postgres-data-4:/var/lib/postgresql/data
+      - ./db-config/replica/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./db-config/replica/entrypoint-replica.sh:/usr/local/bin/entrypoint-replica.sh:ro
+    networks:
+      internal_net:
+        ipv4_address: 172.30.0.14
+    depends_on:
+      db-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/entrypoint-replica.sh"]
+
+  # ========================================
+  # DATABASE LOAD BALANCER - HAProxy
+  # ========================================
+
+  lb-db:
+    image: haproxy:2.9-alpine
+    container_name: lb-db
+    volumes:
+      - ./ha-config/database/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "5432:5432"      # PostgreSQL
+      - "8404:8404"      # Stats
+    networks:
+      internal_net:
+        ipv4_address: 172.30.0.20
+      dmz_net:
+        ipv4_address: 172.20.0.20
+    depends_on:
+      db-1:
+        condition: service_healthy
+      db-2:
+        condition: service_healthy
+      db-3:
+        condition: service_healthy
+      db-4:
+        condition: service_healthy
+    restart: unless-stopped
+    command: haproxy -f /usr/local/etc/haproxy/haproxy.cfg
+
+  # ========================================
+  # BACKEND LAYER - Spree Rails (3 nodos)
+  # ========================================
+
+  spree-backend-1:
+    build:
+      context: ./spree_starter
+      dockerfile: Dockerfile
+    container_name: spree-backend-1
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@lb-db:5432/spree_starter_development
+      REDIS_URL: redis://redis:6379/0
+      RAILS_ENV: development
+      SECRET_KEY_BASE: production-secret-key-base-change-in-real-deployment-min-30-chars
+      OAUTH_CLIENT_ID: I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.31
+      internal_net:
+        ipv4_address: 172.30.0.31
+    depends_on:
+      lb-db:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    command: >
+      bash -c "
+      bundle exec rails db:migrate &&
+      bundle exec rails runner '
+        Spree::Auth::Engine.load_seed if defined?(Spree::Auth);
+        Spree::Core::Engine.load_seed if defined?(Spree::Core);
+        user = Spree::User.find_or_initialize_by(email: \"spree@example.com\");
+        user.password = \"spree123\";
+        user.password_confirmation = \"spree123\";
+        user.save!;
+        admin_role = Spree::Role.find_or_create_by!(name: \"admin\");
+        user.spree_roles << admin_role unless user.spree_roles.include?(admin_role);
+        app = Spree::OauthApplication.find_or_initialize_by(uid: \"I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU\");
+        app.name = \"Frontend App\";
+        app.redirect_uri = \"urn:ietf:wg:oauth:2.0:oob\";
+        app.scopes = \"admin\";
+        app.confidential = false;
+        app.secret = \"I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU\";
+        app.save!;
+        puts \"✅ Datos iniciales creados\";
+      ' &&
+      bundle exec rails server -b 0.0.0.0 -p 3000
+      "
+
+  spree-backend-2:
+    build:
+      context: ./spree_starter
+      dockerfile: Dockerfile
+    container_name: spree-backend-2
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@lb-db:5432/spree_starter_development
+      REDIS_URL: redis://redis:6379/0
+      RAILS_ENV: development
+      SECRET_KEY_BASE: production-secret-key-base-change-in-real-deployment-min-30-chars
+      OAUTH_CLIENT_ID: I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.32
+      internal_net:
+        ipv4_address: 172.30.0.32
+    depends_on:
+      lb-db:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    command: bundle exec rails server -b 0.0.0.0 -p 3000
+
+  spree-backend-3:
+    build:
+      context: ./spree_starter
+      dockerfile: Dockerfile
+    container_name: spree-backend-3
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@lb-db:5432/spree_starter_development
+      REDIS_URL: redis://redis:6379/0
+      RAILS_ENV: development
+      SECRET_KEY_BASE: production-secret-key-base-change-in-real-deployment-min-30-chars
+      OAUTH_CLIENT_ID: I2UFsQ8gX2ilUKSTIDojVRaCDwybGmt5_kgQsipC7dU
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.33
+      internal_net:
+        ipv4_address: 172.30.0.33
+    depends_on:
+      lb-db:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    command: bundle exec rails server -b 0.0.0.0 -p 3000
+
+  # ========================================
+  # BACKEND LOAD BALANCER - HAProxy
+  # ========================================
+
+  lb-backend:
+    image: haproxy:2.9-alpine
+    container_name: lb-backend
+    volumes:
+      - ./ha-config/backend/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./ha-config/backend/503.http:/usr/local/etc/haproxy/errors/503.http:ro
+    ports:
+      - "3000:3000"      # Backend API
+      - "8405:8404"      # Stats (puerto diferente para no colisionar)
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.40
+    depends_on:
+      spree-backend-1:
+        condition: service_healthy
+      spree-backend-2:
+        condition: service_healthy
+      spree-backend-3:
+        condition: service_healthy
+    restart: unless-stopped
+    command: haproxy -f /usr/local/etc/haproxy/haproxy.cfg
+
+  # ========================================
+  # FRONTEND LAYER - Angular (3 nodos)
+  # ========================================
+
+  frontend-1:
+    build:
+      context: ./spree_frontend
+      dockerfile: Dockerfile
+    container_name: frontend-1
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.51
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend-2:
+    build:
+      context: ./spree_frontend
+      dockerfile: Dockerfile
+    container_name: frontend-2
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.52
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend-3:
+    build:
+      context: ./spree_frontend
+      dockerfile: Dockerfile
+    container_name: frontend-3
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.53
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ========================================
+  # FRONTEND LOAD BALANCER - HAProxy
+  # ========================================
+
+  lb-frontend:
+    image: haproxy:2.9-alpine
+    container_name: lb-frontend
+    volumes:
+      - ./ha-config/frontend/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./ha-config/frontend/503.http:/usr/local/etc/haproxy/errors/503.http:ro
+    ports:
+      - "80:80"          # Frontend Web (puerto 80)
+      - "8080:8080"      # Frontend Web (puerto 8080 - legacy)
+      - "8406:8404"      # Stats (puerto diferente)
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.60
+    depends_on:
+      frontend-1:
+        condition: service_healthy
+      frontend-2:
+        condition: service_healthy
+      frontend-3:
+        condition: service_healthy
+    restart: unless-stopped
+    command: haproxy -f /usr/local/etc/haproxy/haproxy.cfg
+
+  # ========================================
+  # REDIS - Servicio compartido
+  # ========================================
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    networks:
+      dmz_net:
+        ipv4_address: 172.20.0.70
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3

@@ -1,0 +1,92 @@
+# IDEs and Editors
+.idea/
+.vscode/
+.claude/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Node.js (Frontend)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.angular/
+dist/
+*.log
+
+# Ruby/Rails (Backend)
+*.rbc
+*.sassc
+.sass-cache
+capybara-*.html
+.rspec
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/db/*.sqlite3
+/db/*.sqlite3-*
+/public/system
+/coverage/
+/spec/tmp
+**.orig
+rerun.txt
+pickle-*.rb
+.byebug_history
+.ruby-version
+.ruby-gemset
+
+# Docker and Database volumes
+*.sql
+*.dump
+spree_db/
+postgres_data/
+pgdata/
+*.pid
+*.seed
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+credentials.yml
+master.key
+config/master.key
+config/credentials.yml.enc
+
+# Logs
+*.log
+logs/
+haproxy-logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS Files
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp
+
+# Backup files
+*.backup
+*.old
+.old-docs/
+
+# Build artifacts
+build/
+dist/
+out/
+
+# Testing
+/coverage
+/.nyc_output
+
+# Temporary files
+*.swp
+*.swo
+*~

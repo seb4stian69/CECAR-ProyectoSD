@@ -1,0 +1,29 @@
+version: '3.9'
+
+services:
+  dns-server:
+    image: ubuntu/bind9:latest
+    container_name: proyectosd-dns
+    hostname: dns-server
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    volumes:
+      - ./named.conf:/etc/bind/named.conf:ro
+      - ./named.conf.options:/etc/bind/named.conf.options:ro
+      - ./named.conf.local:/etc/bind/named.conf.local:ro
+      - ./db.proyectosd.com:/etc/bind/zones/db.proyectosd.com:ro
+      - ./db.192.168.1:/etc/bind/zones/db.192.168.1:ro
+    environment:
+      - TZ=America/Bogota
+    networks:
+      dns_net:
+        ipv4_address: 172.25.0.2
+
+networks:
+  dns_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16

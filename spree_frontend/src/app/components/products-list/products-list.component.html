@@ -1,0 +1,87 @@
+<div class="products-container">
+  <header class="header">
+    <div class="header-content">
+      <h1>Gestión de Productos</h1>
+      <div class="header-actions">
+        <button class="btn-primary" (click)="goToCreateProduct()">
+          + Nuevo Producto
+        </button>
+        <button class="btn-secondary" (click)="logout()">
+          Cerrar Sesión
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="content">
+    @if (isLoading()) {
+      <div class="loading">
+        <div class="spinner"></div>
+        <p>Cargando productos...</p>
+      </div>
+    } @else if (errorMessage()) {
+      <div class="error-message">
+        {{ errorMessage() }}
+        <button class="btn-retry" (click)="loadProducts()">Reintentar</button>
+      </div>
+    } @else if (products().length === 0) {
+      <div class="empty-state">
+        <h2>No hay productos</h2>
+        <p>Comienza creando tu primer producto</p>
+        <button class="btn-primary" (click)="goToCreateProduct()">
+          Crear Producto
+        </button>
+      </div>
+    } @else {
+      <div class="products-grid">
+        @for (product of products(); track product.id) {
+          <div class="product-card">
+            <div class="product-header">
+              <h3>{{ product.attributes.name }}</h3>
+              <span class="product-status" [class.draft]="product.attributes.status === 'draft'">
+                {{ product.attributes.status }}
+              </span>
+            </div>
+
+            <div class="product-details">
+              <div class="detail-row">
+                <span class="label">Precio:</span>
+                <span class="value price">{{ product.attributes.display_price }}</span>
+              </div>
+
+              <div class="detail-row">
+                <span class="label">Slug:</span>
+                <span class="value">{{ product.attributes.slug }}</span>
+              </div>
+
+              @if (product.attributes.meta_description) {
+                <div class="detail-row">
+                  <span class="label">Descripción:</span>
+                  <span class="value">{{ product.attributes.meta_description }}</span>
+                </div>
+              }
+
+              <div class="detail-row">
+                <span class="label">En stock:</span>
+                <span class="value" [class.in-stock]="product.attributes.in_stock" [class.out-stock]="!product.attributes.in_stock">
+                  {{ product.attributes.in_stock ? 'Sí' : 'No' }}
+                </span>
+              </div>
+
+              <div class="detail-row">
+                <span class="label">Disponible:</span>
+                <span class="value" [class.available]="product.attributes.available" [class.unavailable]="!product.attributes.available">
+                  {{ product.attributes.available ? 'Sí' : 'No' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="product-footer">
+              <small>Creado: {{ product.attributes.created_at | date:'short' }}</small>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>

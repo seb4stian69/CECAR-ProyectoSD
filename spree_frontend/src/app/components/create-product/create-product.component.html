@@ -1,0 +1,139 @@
+<div class="create-product-container">
+  <div class="header">
+    <div class="header-content">
+      <h1>Crear Nuevo Producto</h1>
+      <button class="btn-secondary" (click)="cancel()">
+        ← Volver
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="form-card">
+      @if (errorMessage()) {
+        <div class="error-message">
+          {{ errorMessage() }}
+        </div>
+      }
+
+      @if (successMessage()) {
+        <div class="success-message">
+          {{ successMessage() }}
+        </div>
+      }
+
+      <form [formGroup]="productForm" (ngSubmit)="onSubmit()">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="name">Nombre del Producto *</label>
+            <input
+              id="name"
+              type="text"
+              formControlName="name"
+              (input)="onNameChange()"
+              placeholder="Ej: Camiseta Deportiva"
+              [class.error]="productForm.get('name')?.invalid && productForm.get('name')?.touched"
+            />
+            @if (productForm.get('name')?.invalid && productForm.get('name')?.touched) {
+              <span class="field-error">El nombre debe tener al menos 3 caracteres</span>
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="slug">Slug *</label>
+            <input
+              id="slug"
+              type="text"
+              formControlName="slug"
+              placeholder="ej: camiseta-deportiva"
+              [class.error]="productForm.get('slug')?.invalid && productForm.get('slug')?.touched"
+            />
+            @if (productForm.get('slug')?.invalid && productForm.get('slug')?.touched) {
+              <span class="field-error">Solo minúsculas, números y guiones</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="price">Precio de Venta *</label>
+            <div class="input-group">
+              <span class="prefix">$</span>
+              <input
+                id="price"
+                type="number"
+                formControlName="price"
+                placeholder="29.99"
+                step="0.01"
+                min="0"
+                [class.error]="productForm.get('price')?.invalid && productForm.get('price')?.touched"
+              />
+            </div>
+            @if (productForm.get('price')?.invalid && productForm.get('price')?.touched) {
+              <span class="field-error">El precio debe ser mayor o igual a 0</span>
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="cost_price">Costo *</label>
+            <div class="input-group">
+              <span class="prefix">$</span>
+              <input
+                id="cost_price"
+                type="number"
+                formControlName="cost_price"
+                placeholder="15.00"
+                step="0.01"
+                min="0"
+                [class.error]="productForm.get('cost_price')?.invalid && productForm.get('cost_price')?.touched"
+              />
+            </div>
+            @if (productForm.get('cost_price')?.invalid && productForm.get('cost_price')?.touched) {
+              <span class="field-error">El costo debe ser mayor o igual a 0</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="meta_description">Descripción *</label>
+          <textarea
+            id="meta_description"
+            formControlName="meta_description"
+            placeholder="Describe el producto..."
+            rows="4"
+            [class.error]="productForm.get('meta_description')?.invalid && productForm.get('meta_description')?.touched"
+          ></textarea>
+          @if (productForm.get('meta_description')?.invalid && productForm.get('meta_description')?.touched) {
+            <span class="field-error">La descripción es requerida</span>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="shipping_category_id">Categoría de Envío *</label>
+          <select id="shipping_category_id" formControlName="shipping_category_id">
+            <option value="1">Categoría 1</option>
+            <option value="2">Categoría 2</option>
+            <option value="3">Categoría 3</option>
+          </select>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-cancel" (click)="cancel()">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            class="btn-primary"
+            [disabled]="productForm.invalid || isLoading()"
+          >
+            @if (isLoading()) {
+              <span>Creando...</span>
+            } @else {
+              <span>Crear Producto</span>
+            }
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

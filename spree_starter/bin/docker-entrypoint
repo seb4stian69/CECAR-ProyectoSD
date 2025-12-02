@@ -1,0 +1,42 @@
+#!/bin/bash -e
+
+# Preparar base de datos y configuración inicial
+if [ "${1}" == "./bin/rails" ] && [ "${2}" == "server" ]; then
+  echo "🗄️  Preparando base de datos..."
+  ./bin/rails db:prepare
+  
+  echo "⚙️  Configurando usuario admin y OAuth..."
+  ./bin/rails runner "
+    # Crear usuario admin si no existe
+    user = Spree::User.find_or_initialize_by(email: 'spree@example.com')
+    user.password = 'spree123'
+    user.password_confirmation = 'spree123'
+    user.save!
+    
+    # Asignar rol admin
+    admin_role = Spree::Role.find_or_create_by!(name: 'admin')
+    user.spree_roles << admin_role unless user.spree_roles.include?(admin_role)
+    
+    puts '✅ Usuario admin configurado: spree@example.com'
+    
+    # Crear OAuth Application
+    app = Spree::OauthApplication.find_or_initialize_by(name: 'Frontend App')
+    app.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
+    app.scopes = 'admin'
+    app.confidential = false
+    app.save!
+    
+    puts '✅ OAuth App configurada'
+    puts \"📋 Client ID: #{app.uid}\"
+    
+    # Crear shipping category por defecto si no existe
+    unless Spree::ShippingCategory.exists?
+      Spree::ShippingCategory.create!(name: 'Default')
+      puts '✅ Shipping Category creada'
+    end
+  "
+  
+  echo "✅ Inicialización completada"
+fi
+
+exec "${@}"

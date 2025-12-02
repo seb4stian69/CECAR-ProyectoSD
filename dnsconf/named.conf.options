@@ -1,0 +1,27 @@
+options {
+    directory "/var/cache/bind";
+
+    // Permitir consultas desde cualquier cliente
+    allow-query { any; };
+
+    // Permitir recursión (actúa como DNS resolver)
+    recursion yes;
+    allow-recursion { any; };
+
+    // Forwarders - Si no encuentra el dominio, pregunta a estos DNS
+    forwarders {
+        8.8.8.8;        // Google DNS
+        8.8.4.4;        // Google DNS alternativo
+        1.1.1.1;        // Cloudflare DNS
+    };
+
+    // Configuración de seguridad básica
+    dnssec-validation auto;
+
+    // Escuchar en todas las interfaces
+    listen-on { any; };
+    listen-on-v6 { any; };
+
+    // Versión oculta por seguridad
+    version "DNS Server";
+};
